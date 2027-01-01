@@ -1,16 +1,26 @@
 "use strict";
 
-// Gemini AI service for the Pub House chatbot.
-// Reads the business knowledge base and forwards messages to the Gemini API,
-// keeping the API key securely on the backend.
 const { GoogleGenAI } = require("@google/genai");
 const fs = require("fs");
 const path = require("path");
 
-const KNOWLEDGE_PATH = [
-  path.join(__dirname, "..", "knowledge", "BUSINESS_KNOWLEDGE.md"),
-  path.join(__dirname, "..", "..", "knowledge", "BUSINESS_KNOWLEDGE.md"),
-].find((p) => fs.existsSync(p));
+// Resolve knowledge path.
+// On Vercel, if the service root is "server", the knowledge file might be
+// at "../knowledge" (monorepo root) or "knowledge" (copied during postinstall).
+const resolveKnowledgePath = () => {
+  const paths = [
+    path.join(process.cwd(), "knowledge", "BUSINESS_KNOWLEDGE.md"),
+    path.join(__dirname, "..", "knowledge", "BUSINESS_KNOWLEDGE.md"),
+    path.join(__dirname, "..", "..", "knowledge", "BUSINESS_KNOWLEDGE.md"),
+  ];
+
+  for (const p of paths) {
+    if (fs.existsSync(p)) return p;
+  }
+  return null;
+};
+
+const KNOWLEDGE_PATH = resolveKnowledgePath();
 
 // System prompt that binds the model to the business knowledge base.
 const SYSTEM_PROMPT = `You are the virtual assistant for Pub House, a pub located in Udaipur, Rajasthan.
@@ -32,42 +42,61 @@ BUSINESS KNOWLEDGE BASE:
 // Cache the knowledge base so we read the file once at startup (it is read dynamically
 // from disk by the backend, not hardcoded in source).
 let knowledgeBase = "";
-try {
-  // Load from the shared knowledge/BUSINESS_KNOWLEDGE.md at the project root.
-  knowledgeBase = KNOWLEDGE_PATH
-    ? fs.readFileSync(KNOWLEDGE_PATH, "utf8")
-    : "";
-  if (!knowledgeBase) {
-    console.warn("Warning: knowledge base file not found");
+
+const loadKnowledgeBase = () => {
+  const isProd = process.env.VERCEL || process.env.NODE_ENV === "production";
+  console.log(`[Diagnostics] Environment: ${isProd ? "production" : "development"}`);
+  console.log(`[Diagnostics] Resolved knowledge file path: ${KNOWLEDGE_PATH || "NOT_FOUND"}`);
+
+  if (!KNOWLEDGE_PATH) {
+    console.error("[Diagnostics] Knowledge file NOT found at any expected location.");
+    return "";
   }
-} catch (err) {
-  console.warn("Warning: could not read knowledge base:", err.message);
-}
+
+  try {
+    const content = fs.readFileSync(KNOWLEDGE_PATH, "utf8");
+    if (!content || !content.trim()) {
+      console.error("[Diagnostics] Knowledge file is empty.");
+      return "";
+    }
+    console.log(`[Diagnostics] Knowledge file loaded successfully. Character count: ${content.length}`);
+    return content;
+  } catch (err) {
+    console.error(`[Diagnostics] Error reading knowledge base: ${err.message}`);
+    return "";
+  }
+};
+
+knowledgeBase = loadKnowledgeBase();
 
 let ai = null;
 try {
-  ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+  if (process.env.GEMINI_API_KEY) {
+    ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+  } else {
+    console.warn("[Diagnostics] GEMINI_API_KEY is missing.");
+  }
 } catch (err) {
-  console.warn("Warning: GoogleGenAI client not initialized (check GEMINI_API_KEY):", err.message);
+  console.warn("[Diagnostics] GoogleGenAI client initialization failed:", err.message);
 }
 
-const MODEL = "gemini-3.5-flash-lite";
+const MODEL = "gemini-1.5-flash";
 
-/**
- * Generates a chat response from Gemini using the business knowledge as context.
- * @param {string} userMessage - The visitor's message.
- * @param {Array} history - Previous conversation messages {role, parts/text}.
- * @returns {string} The assistant's reply.
- */
 async function generateReply(userMessage, history = []) {
   if (!ai) {
     throw new Error("Gemini AI client is not configured");
   }
 
-  const systemInstruction = SYSTEM_PROMPT.replace("{{KNOWLEDGE}}", knowledgeBase || "[Knowledge base not available]");
+  if (!knowledgeBase) {
+    knowledgeBase = loadKnowledgeBase();
+    if (!knowledgeBase) {
+      throw new Error("Business knowledge base could not be loaded. Please try again later.");
+    }
+  }
 
-  // Build the contents array for the Gemini API.
-  // history items are expected as { role: "user"|"model", parts: [{ text }] }
+  const systemInstruction = SYSTEM_PROMPT.replace("{{KNOWLEDGE}}", knowledgeBase);
+  console.log(`[Diagnostics] Including business context in Gemini request. Prompt length: ${systemInstruction.length}`);
+
   const contents = [
     ...history.map((m) => ({
       role: m.role === "model" ? "model" : "user",

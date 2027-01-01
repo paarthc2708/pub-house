@@ -10,6 +10,11 @@
       "framework": "express"
     }
   },
+  "functions": {
+    "server/server.js": {
+      "includeFiles": "../knowledge/BUSINESS_KNOWLEDGE.md"
+    }
+  },
   "rewrites": [
     {
       "source": "/api/(.*)",
