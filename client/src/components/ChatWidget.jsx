@@ -1,0 +1,113 @@
+import { useState, useRef, useEffect, useCallback } from "react";
+import { MessageCircle, X, Send, Trash2 } from "lucide-react";
+import ChatWindow from "./ChatWindow";
+import ChatInput from "./ChatInput";
+import { sendMessage } from "../services/chatApi";
+
+const WELCOME_MESSAGE = {
+  id: "welcome",
+  role: "ai",
+  text: "Hey there! Welcome to Pub House! How can I help you today?",
+};
+
+export default function ChatWidget() {
+  const [isOpen, setIsOpen] = useState(false);
+  const [messages, setMessages] = useState([WELCOME_MESSAGE]);
+  const [isTyping, setIsTyping] = useState(false);
+
+  const messagesEndRef = useRef(null);
+
+  const scrollToBottom = useCallback(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, []);
+
+  useEffect(() => {
+    if (isOpen) scrollToBottom();
+  }, [messages, isTyping, isOpen, scrollToBottom]);
+
+  const handleSend = async (text) => {
+    const trimmed = text.trim();
+    if (!trimmed || isTyping) return;
+
+    setIsTyping(true);
+    setMessages((prev) => [...prev, { id: Date.now(), role: "user", text: trimmed }]);
+
+    // Build the history without the placeholder we just added.
+    const history = messages.map((m) => ({ role: m.role, text: m.text }));
+
+    try {
+      const reply = await sendMessage(trimmed, history);
+      setMessages((prev) => [...prev, { id: Date.now(), role: "ai", text: reply }]);
+    } catch (err) {
+      setMessages((prev) => [
+        ...prev,
+        { id: Date.now(), role: "ai", text: "Sorry, something went wrong. Please try again.", error: true },
+      ]);
+    } finally {
+      setIsTyping(false);
+    }
+  };
+
+  const clearConversation = () => {
+    setMessages([WELCOME_MESSAGE]);
+  };
+
+  return (
+    <div className="chat-widget">
+      {isOpen && (
+        <div className="chat-window" role="dialog" aria-label="Chat with Pub House assistant">
+          <header className="chat-header">
+            <div className="chat-header-info">
+              <span className="chat-avatar" aria-hidden="true">P</span>
+              <div>
+                <h2>Pub House Assistant</h2>
+                <span className="chat-status">
+                  <span className="status-dot" aria-hidden="true" />
+                  Online
+                </span>
+              </div>
+            </div>
+            <div className="chat-header-actions">
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={clearConversation}
+                title="Clear conversation"
+                aria-label="Clear conversation"
+              >
+                <Trash2 size={18} />
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setIsOpen(false)}
+                title="Minimize chat"
+                aria-label="Minimize chat"
+              >
+                <X size={20} />
+              </button>
+            </div>
+          </header>
+
+          <ChatWindow
+            messages={messages}
+            isTyping={isTyping}
+            messagesEndRef={messagesEndRef}
+          />
+
+          <ChatInput onSend={handleSend} disabled={isTyping} />
+        </div>
+      )}
+
+      <button
+        type="button"
+        className="chat-toggle"
+        onClick={() => setIsOpen((prev) => !prev)}
+        aria-label={isOpen ? "Close chat" : "Open chat"}
+        aria-expanded={isOpen}
+      >
+        {isOpen ? <X size={24} /> : <MessageCircle size={24} />}
+      </button>
+    </div>
+  );
+}
