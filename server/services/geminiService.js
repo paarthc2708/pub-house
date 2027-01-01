@@ -105,17 +105,28 @@ async function generateReply(userMessage, history = []) {
     { role: "user", parts: [{ text: userMessage }] },
   ];
 
-  const response = await ai.models.generateContent({
+  const model = ai.getGenerativeModel({
     model: MODEL,
-    contents,
-    config: {
-      systemInstruction,
-      temperature: 0.7,
-      maxOutputTokens: 500,
-    },
+    systemInstruction,
   });
 
-  return (response.text || "").trim();
+  const chat = model.startChat({
+    history: history.map((m) => ({
+      role: m.role === "model" ? "model" : "user",
+      parts: [{ text: m.text || "" }],
+    })),
+  });
+
+  const result = await chat.sendMessage(userMessage);
+  const response = await result.response;
+  const reply = response.text();
+
+  if (!reply) {
+    console.error("[Diagnostics] Gemini response text is empty.");
+    throw new Error("Received an empty response from the AI model.");
+  }
+
+  return reply.trim();
 }
 
 module.exports = { generateReply };

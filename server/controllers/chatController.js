@@ -26,10 +26,12 @@ async function chatController(req, res) {
       reply,
     });
   } catch (err) {
-    console.error("Chat error:", err.message);
+    console.error("Chat error:", err); // Log full error object
+    console.error("Stack trace:", err.stack); // Log stack trace
     return res.status(500).json({
       success: false,
       error: "Sorry, something went wrong. Please try again later.",
+      details: process.env.NODE_ENV === "development" ? err.message : undefined,
     });
   }
 }
