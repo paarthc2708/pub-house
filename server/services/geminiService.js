@@ -96,6 +96,17 @@ function isRetryableError(err) {
   }
 
   const text = String(err && err.message ? err.message : err && err.status ? err.status : "");
+
+  // Distinguish exhausted/billing quota from temporary RPM/TPM throttling.
+  // Google returns 429 for both, but only the throttling case is worth retrying.
+  const quotaExhausted =
+    /exceeded your current quota/i.test(text) ||
+    /billing details/i.test(text) ||
+    /free[- ]tier/i.test(text) ||
+    /daily (?:request|quota)/i.test(text) ||
+    /RESOURCE_EXHAUSTED.*quota/i.test(text);
+  if (quotaExhausted) return false;
+
   if (PERMANENT_REASON.test(text)) return false;
   if (RETRYABLE_REASON.test(text)) return true;
   // Unknown error: do not retry by default (avoids duplicate work).
@@ -114,6 +125,9 @@ function getRetryDelay(attempt) {
 // client. Log the real cause server-side, return a generic message.
 const FRIENDLY_MESSAGES = {
   429: "The AI service is rate limiting requests. Please wait a moment and try again.",
+  QUOTA_EXHAUSTED:
+    "The AI service quota is exhausted. Please contact Pub House staff directly or try again later.",
+  503: "The AI service is temporarily unavailable. Please try again shortly.",
   503: "The AI service is temporarily unavailable. Please try again shortly.",
   500: "The AI service encountered a temporary problem. Please try again.",
   502: "The AI service encountered a temporary problem. Please try again.",
