@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { MessageCircle, X, Send, Trash2 } from "lucide-react";
 import ChatWindow from "./ChatWindow";
 import ChatInput from "./ChatInput";
-import { streamMessage } from "../services/chatApi";
+import { sendMessage } from "../services/chatApi";
 
 const WELCOME_MESSAGE = {
   id: "welcome",
@@ -35,32 +35,15 @@ export default function ChatWidget() {
     // Build the history without the placeholder we just added.
     const history = messages.map((m) => ({ role: m.role, text: m.text }));
 
-    // Create a placeholder for the AI response
-    const aiMessageId = Date.now() + 1;
-    setMessages((prev) => [...prev, { id: aiMessageId, role: "ai", text: "", isStreaming: true }]);
-
     try {
-      await streamMessage(trimmed, history, (chunk) => {
-        setMessages((prev) =>
-          prev.map((msg) =>
-            msg.id === aiMessageId ? { ...msg, text: msg.text + chunk } : msg
-          )
-        );
-      });
+      const reply = await sendMessage(trimmed, history);
+      setMessages((prev) => [...prev, { id: Date.now(), role: "ai", text: reply }]);
     } catch (err) {
-      setMessages((prev) =>
-        prev.map((msg) =>
-          msg.id === aiMessageId
-            ? { ...msg, text: "Sorry, something went wrong. Please try again.", error: true, isStreaming: false }
-            : msg
-        )
-      );
+      setMessages((prev) => [
+        ...prev,
+        { id: Date.now(), role: "ai", text: "Sorry, something went wrong. Please try again.", error: true },
+      ]);
     } finally {
-      setMessages((prev) =>
-        prev.map((msg) =>
-          msg.id === aiMessageId ? { ...msg, isStreaming: false } : msg
-        )
-      );
       setIsTyping(false);
     }
   };

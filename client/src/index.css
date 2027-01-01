@@ -245,19 +245,6 @@ body {
   white-space: pre-wrap;
 }
 
-.streaming-cursor {
-  display: inline-block;
-  margin-left: 2px;
-  font-weight: 300;
-  color: var(--text-primary);
-  animation: blink 1s steps(1) infinite;
-}
-
-@keyframes blink {
-  0%, 50% { opacity: 1; }
-  51%, 100% { opacity: 0; }
-}
-
 .chat-error {
   color: #b00020;
   background: #fdecee;
