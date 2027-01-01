@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { MessageCircle, X, Send, Trash2 } from "lucide-react";
 import ChatWindow from "./ChatWindow";
 import ChatInput from "./ChatInput";
-import { sendMessage } from "../services/chatApi";
+import { streamMessage } from "../services/chatApi";
 
 const WELCOME_MESSAGE = {
   id: "welcome",
@@ -14,6 +14,8 @@ export default function ChatWidget() {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState([WELCOME_MESSAGE]);
   const [isTyping, setIsTyping] = useState(false);
+  const [activeProvider, setActiveProvider] = useState(null);
+  const abortControllerRef = useRef(null);
 
   const messagesEndRef = useRef(null);
 
@@ -29,27 +31,73 @@ export default function ChatWidget() {
     const trimmed = text.trim();
     if (!trimmed || isTyping) return;
 
+    // 1. Add user message
+    const userMsg = { id: Date.now(), role: "user", text: trimmed };
+    setMessages((prev) => [...prev, userMsg]);
     setIsTyping(true);
-    setMessages((prev) => [...prev, { id: Date.now(), role: "user", text: trimmed }]);
 
-    // Build the history without the placeholder we just added.
+    // 2. Prepare history
     const history = messages.map((m) => ({ role: m.role, text: m.text }));
 
+    // 3. Create placeholder for AI streaming response
+    const aiMsgId = Date.now() + 1;
+    const aiMsgPlaceholder = {
+      id: aiMsgId,
+      role: "ai",
+      text: "",
+      isStreaming: true
+    };
+
+    setMessages((prev) => [...prev, aiMsgPlaceholder]);
+
+    // 4. Start streaming
+    abortControllerRef.current = new AbortController();
+    let fullText = "";
+
     try {
-      const reply = await sendMessage(trimmed, history);
-      setMessages((prev) => [...prev, { id: Date.now(), role: "ai", text: reply }]);
+      await streamMessage(
+        trimmed,
+        history,
+        (chunk) => {
+          fullText += chunk;
+          setMessages((prev) =>
+            prev.map((msg) =>
+              msg.id === aiMsgId ? { ...msg, text: fullText } : msg
+            )
+          );
+        },
+        {
+          signal: abortControllerRef.current.signal,
+          onStart: (payload) => setActiveProvider(payload.provider || null),
+          onProvider: (payload) => setActiveProvider(payload.provider || null),
+          onDone: () => setIsTyping(false),
+        }
+      );
     } catch (err) {
-      setMessages((prev) => [
-        ...prev,
-        { id: Date.now(), role: "ai", text: "Sorry, something went wrong. Please try again.", error: true },
-      ]);
+      if (err.name === "AbortError") return;
+
+      setMessages((prev) =>
+        prev.map((msg) =>
+          msg.id === aiMsgId
+            ? { ...msg, text: fullText + "\n\n(Error: " + err.message + ")", error: true }
+            : msg
+        )
+      );
     } finally {
       setIsTyping(false);
+      setMessages((prev) =>
+        prev.map((msg) =>
+          msg.id === aiMsgId ? { ...msg, isStreaming: false } : msg
+        )
+      );
+      abortControllerRef.current = null;
     }
   };
 
   const clearConversation = () => {
+    if (abortControllerRef.current) abortControllerRef.current.abort();
     setMessages([WELCOME_MESSAGE]);
+    setIsTyping(false);
   };
 
   return (
@@ -91,7 +139,7 @@ export default function ChatWidget() {
 
           <ChatWindow
             messages={messages}
-            isTyping={isTyping}
+            isTyping={isTyping && !messages.some(m => m.isStreaming)}
             messagesEndRef={messagesEndRef}
           />
 

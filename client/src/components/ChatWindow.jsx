@@ -14,7 +14,12 @@ export default function ChatWindow({ messages, isTyping, messagesEndRef }) {
             {msg.error ? (
               <div className="chat-error">{msg.text}</div>
             ) : (
-              <p>{msg.text}</p>
+              <div className="message-text">
+                {msg.text.split("\n").map((line, i) => (
+                  <p key={i}>{line || <br />}</p>
+                ))}
+                {msg.isStreaming && <span className="streaming-cursor">▋</span>}
+              </div>
             )}
           </div>
         </div>

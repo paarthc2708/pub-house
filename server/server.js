@@ -13,7 +13,11 @@ const rateLimit = require("express-rate-limit");
 const chatRoutes = require("./routes/chatRoutes");
 
 const app = express();
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 5001;
+
+// Trust the Vercel/Reverse Proxy single hop so express-rate-limit
+// sees the real client IP from X-Forwarded-For.
+app.set("trust proxy", 1);
 
 // Parse JSON bodies with a size limit.
 app.use(express.json({ limit: "100kb" }));
@@ -60,8 +64,8 @@ app.use((err, req, res, next) => {
     .json({ success: false, error: "Internal server error" });
 });
 
-// app.listen(PORT, () => {
-//   console.log(`Server running on port ${PORT}`);
-// });
+app.listen(PORT, () => {
+  console.log(`Server running on port ${PORT}`);
+});
 
 module.exports = app;

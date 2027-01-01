@@ -245,6 +245,20 @@ body {
   white-space: pre-wrap;
 }
 
+.message-text p:last-child {
+  margin-bottom: 0;
+}
+
+.streaming-cursor {
+  animation: cursor-blink 1s steps(1) infinite;
+  color: var(--text-muted);
+}
+
+@keyframes cursor-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
 .chat-error {
   color: #b00020;
   background: #fdecee;
