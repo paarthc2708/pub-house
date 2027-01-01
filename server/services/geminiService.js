@@ -115,7 +115,7 @@ async function generateReply(userMessage, history = []) {
     },
   });
 
-  const reply = response.text();
+  const reply = response.text;
 
   if (!reply) {
     console.error("[Diagnostics] Gemini response text is empty.");
