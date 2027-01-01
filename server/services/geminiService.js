@@ -105,20 +105,16 @@ async function generateReply(userMessage, history = []) {
     { role: "user", parts: [{ text: userMessage }] },
   ];
 
-  const model = ai.getGenerativeModel({
+  const response = await ai.models.generateContent({
     model: MODEL,
-    systemInstruction,
+    contents,
+    config: {
+      systemInstruction,
+      temperature: 0.7,
+      maxOutputTokens: 500,
+    },
   });
 
-  const chat = model.startChat({
-    history: history.map((m) => ({
-      role: m.role === "model" ? "model" : "user",
-      parts: [{ text: m.text || "" }],
-    })),
-  });
-
-  const result = await chat.sendMessage(userMessage);
-  const response = await result.response;
   const reply = response.text();
 
   if (!reply) {
