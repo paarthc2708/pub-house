@@ -80,7 +80,7 @@ try {
   console.warn("[Diagnostics] GoogleGenAI client initialization failed:", err.message);
 }
 
-const MODEL = "gemini-1.5-flash";
+const MODEL = "gemini-3.8-flash";
 
 async function generateReply(userMessage, history = []) {
   if (!ai) {
