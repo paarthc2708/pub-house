@@ -14,13 +14,16 @@ export default function ChatWindow({ messages, isTyping, messagesEndRef }) {
             {msg.error ? (
               <div className="chat-error">{msg.text}</div>
             ) : (
-              <p>{msg.text}</p>
+              <p>
+                {msg.text}
+                {msg.isStreaming && <span className="streaming-cursor">▋</span>}
+              </p>
             )}
           </div>
         </div>
       ))}
 
-      {isTyping && (
+      {isTyping && !messages.some(m => m.isStreaming) && (
         <div className="chat-message ai" aria-label="Assistant is typing">
           <span className="message-avatar" aria-hidden="true">P</span>
           <div className="message-content">

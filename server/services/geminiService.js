@@ -82,7 +82,7 @@ try {
 
 const MODEL = "gemini-3.8-flash";
 
-async function generateReply(userMessage, history = []) {
+async function* generateReplyStream(userMessage, history = []) {
   if (!ai) {
     throw new Error("Gemini AI client is not configured");
   }
@@ -105,7 +105,7 @@ async function generateReply(userMessage, history = []) {
     { role: "user", parts: [{ text: userMessage }] },
   ];
 
-  const response = await ai.models.generateContent({
+  const response = await ai.models.generateContentStream({
     model: MODEL,
     contents,
     config: {
@@ -115,14 +115,12 @@ async function generateReply(userMessage, history = []) {
     },
   });
 
-  const reply = response.text;
-
-  if (!reply) {
-    console.error("[Diagnostics] Gemini response text is empty.");
-    throw new Error("Received an empty response from the AI model.");
+  for await (const chunk of response) {
+    const text = chunk.text;
+    if (text) {
+      yield text;
+    }
   }
-
-  return reply.trim();
 }
 
-module.exports = { generateReply };
+module.exports = { generateReplyStream };
